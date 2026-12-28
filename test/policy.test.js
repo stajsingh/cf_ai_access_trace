@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initial, apply, status } from '../src/policy.js';
 import { keys, atx, xjwt } from '../src/tokens.js';
-import { explain } from '../src/chat.js';
+import { explain, plainAnswer } from '../src/chat.js';
 
 const pair = { github: await keys(), enterprise: await keys(), key1: await keys(), key2: await keys() };
 const time = 1800000000;
@@ -94,4 +94,28 @@ test('AI receives evidence and degrades to rules on failure', async () => {
     ),
     null,
   );
+});
+
+test('discard leaked tool instructions before rendering an explanation', () => {
+  for (const raw of [
+    'Next: {"name":"inspect_decision","arguments":{}}',
+    '<tool_call>approve',
+    '<|python_tag|>call',
+    '  ',
+    null,
+  ]) {
+    assert.equal(plainAnswer(raw), null);
+  }
+  assert.equal(plainAnswer('  HTTP 403: missing deploy:write.  '), 'HTTP 403: missing deploy:write.');
+});
+
+test('reviewer prompt history matches the runtime system and Pi instructions', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { system } = await import('../src/chat.js');
+  const docs = await readFile(new URL('../PROMPTS.md', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/analyst.js', import.meta.url), 'utf8');
+  const prompts = Array.from(docs.matchAll(/```text\n([^\n]+)\n```/g), (m) => m[1]);
+  assert.equal(prompts.length, 2);
+  assert.equal(prompts[0], system);
+  assert.equal(prompts[1], source.match(/system\s*\+\s*'([^']+)'/)[1]);
 });
