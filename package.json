@@ -1,0 +1,17 @@
+{
+  "name": "cf_ai_access_trace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "wrangler dev --env offline --local",
+    "dev:ai": "wrangler dev --env=\"\"",
+    "test": "node --test test/*.test.js",
+    "smoke": "node test/smoke.js",
+    "deploy": "wrangler deploy --env=\"\"",
+    "check": "wrangler deploy --dry-run --env=\"\""
+  },
+  "dependencies": { "jose": "^6.1.0" },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

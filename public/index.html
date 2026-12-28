@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Access Trace · Identity lab</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand"><span class="mark">∴</span> Access Trace</div>
+        <div class="tools"><span id="ai">Connecting</span><button id="reset">New case</button></div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="eyebrow">Identity lab / Synthetic credentials</div>
+      <nav>
+        <button data-flow="atx">ATX · Deploy access</button
+        ><button data-flow="xjwt">XJWT · Key rotation</button>
+      </nav>
+      <h1 id="title">Checking identity…</h1>
+      <p id="intro"></p>
+      <div id="error" role="alert"></div>
+      <div class="grid">
+        <section>
+          <div class="row">
+            <h2>Investigation</h2>
+            <label
+              >Act as
+              <select id="actor">
+                <option value="jordan">Jordan · Requester</option>
+                <option value="sam">Sam · Reviewer</option>
+              </select></label
+            >
+          </div>
+          <div id="chat" aria-live="polite"></div>
+          <div id="suggestions"></div>
+          <form>
+            <input
+              aria-label="Question"
+              required
+              maxlength="500"
+              placeholder="Ask about this decision…"
+              autocomplete="off"
+            /><button class="primary">Ask</button>
+          </form>
+          <p class="hint">Chat explains the evidence. Use the controls below to change the case.</p>
+          <div id="controls"></div>
+        </section>
+        <aside>
+          <section>
+            <div class="row">
+              <h2>Last API check</h2>
+              <b id="result"></b>
+            </div>
+            <p id="reason"></p>
+            <ol id="steps"></ol>
+            <details>
+              <summary>Verified token claims</summary>
+              <pre id="claims"></pre>
+            </details>
+          </section>
+          <section>
+            <div class="row">
+              <h2 id="stateTitle"></h2>
+              <b id="phase"></b>
+            </div>
+            <div id="state"></div>
+          </section>
+        </aside>
+      </div>
+      <section class="log">
+        <div class="row">
+          <h2>Audit trail</h2>
+          <span>Most recent first · UTC</span>
+        </div>
+        <div id="events"></div>
+      </section>
+      <footer>
+        Sandbox personas share one browser session. No real deployments, accounts or secrets. Use only
+        sample data.
+      </footer>
+    </main>
+  </body>
+</html>

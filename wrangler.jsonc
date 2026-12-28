@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cf-ai-access-trace",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "CASES", "class_name": "TraceCase" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TraceCase"] }],
+  "ai": { "binding": "AI", "remote": true },
+  "env": {
+    "offline": {
+      "durable_objects": { "bindings": [{ "name": "CASES", "class_name": "TraceCase" }] }
+    }
+  }
+}
