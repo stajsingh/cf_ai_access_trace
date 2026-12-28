@@ -27,6 +27,18 @@ test('only the designated reviewer can approve one matching request', async () =
   assert.throws(() => apply(s, 'request', 'jordan', time));
   apply(s, 'approve', 'sam', time + 2, id);
   assert.throws(() => apply(s, 'approve', 'sam', time + 3, id));
+  assert.deepEqual(
+    (await atx(s.grant, time + 3, 'staging', pair)).boundary.map((x) => x.status),
+    [200, 403],
+  );
+  for (const diff of [
+    { scope: 'other' },
+    { reviewer: 'jordan' },
+    { env: 'production' },
+    { expires: time + 3600 },
+  ]) {
+    assert.equal((await atx({ ...s.grant, ...diff }, time + 3, 'staging', pair)).status, 403);
+  }
   assert.equal((await atx(s.grant, time + 3, 'production', pair)).status, 403);
   const staging = await atx(s.grant, time + 901, 'staging', pair);
   assert.equal(staging.status, 200);
@@ -55,6 +67,10 @@ test('rotation invalidates binding; reject replay, bad signature and expired acc
   assert.equal(a.token, b.token);
   const c = await xjwt(pair, time + 2, 2, 2, seen);
   assert.equal(c.status, 200);
+  assert.deepEqual(
+    c.boundary.map((t) => t.status),
+    [200, 401],
+  );
   assert.notEqual(a.claims['cnf.jkt'], c.claims['cnf.jkt']);
 });
 test('AI receives evidence and degrades to rules on failure', async () => {

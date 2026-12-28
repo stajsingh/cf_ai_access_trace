@@ -1,3 +1,4 @@
+export { Investigator } from './analyst.js';
 import { DurableObject } from 'cloudflare:workers';
 import { atx, xjwt, keys } from './tokens.js';
 import { initial, status, apply } from './policy.js';
@@ -84,6 +85,7 @@ export class TraceCase extends DurableObject {
       bound: state.bound,
       traces: state.traces,
       history: state.history,
+      checks: state.checks,
       ai: !!this.env.AI,
       audit: [...this.sql.exec('SELECT * FROM events ORDER BY id DESC LIMIT 40')],
     });
@@ -95,8 +97,11 @@ export class TraceCase extends DurableObject {
       question,
       event,
       reset = false;
+    let agentTools = [];
     let nextToken = this.token;
+    const checked = new Set();
     async function deploy(environment = 'staging') {
+      checked.add('atx');
       state.traces.atx = { ...(await atx(state.grant, time, environment, pair)), time, environment };
     }
     const checkout = async () => {
@@ -113,6 +118,7 @@ export class TraceCase extends DurableObject {
         cached,
       );
       nextToken = { value: token, bound: state.bound, exp: trace.claims.exp };
+      checked.add('xjwt');
       state.traces.xjwt = { ...trace, time };
     };
     if (path === '/api/reset' || path === '/api/state') {
@@ -151,6 +157,13 @@ export class TraceCase extends DurableObject {
         return json({ error: 'Enter 1–500 characters.' }, 400);
       if ((state.pauseUntil || 0) > time)
         return json({ error: 'Wait a few seconds before asking again.' }, 429);
+      if (this.env.AI) {
+        // Reserve before inference, including concurrent requests and case resets.
+        const budget = this.kv.get('budget') || { next: 0, calls: 0 };
+        if (budget.next > time || budget.calls >= 20)
+          return json({ error: 'Chat limit reached. Wait or continue with the policy controls.' }, 429);
+        this.kv.put('budget', { next: time + 3, calls: budget.calls + 1 });
+      }
       question = message.trim();
       const tool = probe(flow, question);
       event = tool || 'chat';
@@ -170,10 +183,33 @@ export class TraceCase extends DurableObject {
           .slice(-4)
           .map((h) => h.question || h.detail),
       };
-      const answer = await explain(this.env.AI, question, evidence);
+      evidence.checks = state.checks?.[flow] || [];
+      let result;
+      if (this.env.ANALYST && (this.env.AI || this.env.PI_FIXTURE === 'yes')) {
+        try {
+          const stub = this.env.ANALYST.get(this.env.ANALYST.idFromName(crypto.randomUUID()));
+          result = await stub.analyze(question, evidence);
+          agentTools = result?.tools || [];
+        } catch (err) {
+          console.warn(
+            'Pi investigation failed:',
+            err.name,
+            this.env.PI_FIXTURE ? err.message : 'falling back',
+          );
+        }
+      }
+      const answer = result?.text || (await explain(this.env.AI, question, evidence));
       detail = answer || summary(flow, trace, phase);
+      if (!answer && /production|replay|boundary|compare|both/i.test(question))
+        detail = trace.boundary.map((b) => b.target + ' ' + b.status).join(' · ') + '. ' + detail;
       if (tool) detail = trace.status + ' · ' + detail;
-      state.mode = answer ? 'Workers AI' : 'Rules';
+      state.mode = result
+        ? this.env.AI
+          ? 'Pi · Workers AI'
+          : 'Pi · Fixture'
+        : answer
+          ? 'Workers AI'
+          : 'Rules';
       state.pauseUntil = this.env.AI ? time + 3 : 0;
     }
 
@@ -185,6 +221,15 @@ export class TraceCase extends DurableObject {
       return json({ error: 'Case changed while processing. Refresh and try again.' }, 409);
     }
     state.revision = version + 1;
+    if (reset) state.checks = {};
+    state.checks ||= {};
+    for (const key of checked) {
+      const { status, reason, time, environment, boundary } = state.traces[key];
+      state.checks[key] = [
+        ...(state.checks[key] || []),
+        { status, reason, time, environment, boundary },
+      ].slice(-2);
+    }
     state.history.push({
       time,
       actor,
@@ -192,6 +237,7 @@ export class TraceCase extends DurableObject {
       question,
       detail,
       event,
+      agentTools,
       mode: question ? state.mode : 'Policy',
     });
     state.history = state.history.slice(-60);
@@ -204,9 +250,11 @@ export class TraceCase extends DurableObject {
         flow,
         event,
         question
-          ? event === 'chat'
-            ? 'Read-only explanation'
-            : 'API check: ' + state.traces[flow].status
+          ? agentTools.length
+            ? 'Pi read: ' + agentTools.join(', ')
+            : event === 'chat'
+              ? 'Read-only explanation'
+              : 'API check: ' + state.traces[flow].status
           : detail,
       );
       this.sql.exec('DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - 100');

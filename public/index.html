@@ -23,6 +23,10 @@
       <h1 id="title">Checking identity…</h1>
       <p id="intro"></p>
       <div id="error" role="alert"></div>
+      <section class="guide" aria-label="Guided exercise">
+        <div class="row"><strong id="next"></strong><span id="progress"></span></div>
+        <div id="milestones"></div>
+      </section>
       <div class="grid">
         <section>
           <div class="row">
@@ -57,6 +61,8 @@
             </div>
             <p id="reason"></p>
             <ol id="steps"></ol>
+            <div id="boundary" aria-live="polite"></div>
+            <p id="delta"></p>
             <details>
               <summary>Verified token claims</summary>
               <pre id="claims"></pre>
@@ -74,6 +80,7 @@
       <section class="log">
         <div class="row">
           <h2>Audit trail</h2>
+          <button id="export">Download evidence</button>
           <span>Most recent first · UTC</span>
         </div>
         <div id="events"></div>

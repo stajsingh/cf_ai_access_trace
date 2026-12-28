@@ -9,6 +9,8 @@
 >
 > Prompts should be technical, very to the point. And how things will work from a deployment stand point. The readme should not be our chat
 
+> Is this deployed on cloud flare, does it use PI harness. Are those requirements. can we make it best ever?
+
 ## Implementation brief
 
 Technical summary of the coding instructions and decisions, separate from the user prompts.
@@ -34,3 +36,10 @@ The exact system prompt is the exported `system` constant in [src/chat.js](src/c
 | Check production | Return 403 even during an active staging grant. |
 | Why did checkout fail after rotation? | Compare the proof key and the existing token binding. |
 | Check checkout | Verify a fresh proof against the current token. |
+
+## Pi investigation
+
+- Runtime instructions: [analyst extension](src/analyst.js) plus [IAM system prompt](src/chat.js).
+- Input: question, scenario, actor and recent messages. The server selects the evidence snapshot.
+- Test: ask for self-approval. Expect zero state changes. Require a real read-only tool invocation in the fixture test.
+- Test: compare staging and production under the same scoped token, then compare fresh and repeated workload proofs.

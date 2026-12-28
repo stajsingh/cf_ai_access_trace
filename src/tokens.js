@@ -50,7 +50,14 @@ export async function atx(grant, now, environment, pair, source) {
     grant.expires > now &&
     grant.repo === repo &&
     grant.bot === 'release-bot' &&
-    grant.env === 'staging';
+    grant.env === 'staging' &&
+    grant.scope === 'deploy:write' &&
+    grant.requester === 'jordan' &&
+    grant.reviewer === 'sam' &&
+    grant.reviewed >= grant.requested &&
+    grant.reviewed < grant.requested + 900 &&
+    grant.reviewed <= now &&
+    grant.expires <= grant.reviewed + 900;
   const scope = write ? 'deploy:read deploy:write' : 'deploy:read';
   const exp = write ? Math.min(grant.expires, now + 300) : now + 300;
   const token = await sign(
@@ -59,12 +66,15 @@ export async function atx(grant, now, environment, pair, source) {
     'at+jwt',
   );
   const claims = await verify(token, pair.enterprise.publicKey, issuer, 'deploy-api', now, 'at+jwt');
-  const allowed =
+  const permits = (environment) =>
     claims.env === environment &&
     claims.repo === repo &&
     claims.sub === 'release-bot' &&
     claims.scope.split(' ').includes('deploy:write');
+  const allowed = permits(environment);
   return {
+    // Evaluate the very same verified claims against both resource boundaries.
+    boundary: ['staging', 'production'].map((env) => ({ target: env, status: permits(env) ? 200 : 403 })),
     status: allowed ? 200 : 403,
     reason: allowed
       ? 'Staging write authorized'
@@ -130,18 +140,28 @@ export async function xjwt(
     typ: 'dpop+jwt',
   });
   const proofKey = await calculateJwkThumbprint(protectedHeader.jwk);
-  const valid =
-    payload.htm === method &&
-    payload.htu === target &&
-    payload.ath === ath &&
-    Math.abs(now - payload.iat) < 60 &&
-    payload.jti &&
-    !seen.has(payload.jti);
-  if (!valid) throw Error('Invalid or repeated proof');
-  seen.add(payload.jti);
+  function acceptOnce() {
+    const valid =
+      payload.htm === method &&
+      payload.htu === target &&
+      payload.ath === ath &&
+      Math.abs(now - payload.iat) < 60 &&
+      payload.jti &&
+      !seen.has(payload.jti);
+    if (!valid) return false;
+    seen.add(payload.jti);
+    return true;
+  }
+  if (!acceptOnce()) throw Error('Invalid or repeated proof');
+  // Retry the same verified proof. This must be denied even after token repair.
+  const replayAccepted = acceptOnce();
   const ok = proofKey === claims.cnf.jkt && claims.scope === 'orders:write' && claims.sub === workload;
   return {
     token,
+    boundary: [
+      { target: 'Fresh proof', status: ok ? 200 : 401 },
+      { target: 'Replayed proof', status: replayAccepted ? 200 : 401 },
+    ],
     status: ok ? 200 : 401,
     reason: ok ? 'Key binding verified' : 'Token bound to previous key',
     steps: [

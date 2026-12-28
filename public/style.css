@@ -334,3 +334,68 @@ footer {
     height: 215px;
   }
 }
+.guide {
+  margin: 21px 0 0;
+  padding: 16px 21px;
+  background: #e7f1ec;
+  border-color: #ccdcd5;
+}
+#milestones,
+#boundary {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#milestones {
+  margin-top: 10px;
+  color: var(--dim);
+  font-size: 13px;
+}
+#milestones span {
+  padding-right: 14px;
+}
+#milestones .done {
+  color: var(--accent);
+  font-weight: 650;
+}
+.probe {
+  background: #f3f6f4;
+  padding: 10px 12px;
+  flex: 1 1 135px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.probe b {
+  padding: 3px 7px;
+  border-radius: 5px;
+  font:
+    600 13px ui-monospace,
+    monospace;
+}
+.probe b.green {
+  color: #0c5e47;
+  background: #d6f0e5;
+}
+.probe b.red {
+  color: #983b13;
+  background: #ffede1;
+}
+#delta {
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.reads {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 7px 0;
+}
+.reads code {
+  display: block;
+}
+#chat {
+  overflow-anchor: none;
+}

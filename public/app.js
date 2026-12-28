@@ -63,7 +63,7 @@ function render() {
   const phase = state.phase;
   const ok = trace.status === 200;
   const rotated = state.generation !== state.bound;
-  $('#ai').textContent = state.ai ? 'Workers AI enabled' : 'Local · Rules';
+  $('#ai').textContent = state.ai ? 'Pi / Workers AI configured' : 'Local · Rules';
   for (const b of document.querySelectorAll('nav button'))
     b.setAttribute('aria-pressed', b.dataset.flow === flow);
   $('#title').textContent = atx ? 'Can release-bot deploy?' : 'Does the token match the key?';
@@ -80,13 +80,64 @@ function render() {
   for (const h of state.history.filter((h) => h.flow === flow && h.event !== 'start')) {
     bubble(h.actor + ' · ' + utc(h.time), h.question || labels[h.event], true);
     bubble(h.mode, h.detail);
+    if (h.agentTools?.length) {
+      const reads = node('details', '', 'reads');
+      reads.append(node('summary', 'View tool calls · ' + h.agentTools.length));
+      for (const name of h.agentTools) reads.append(node('code', name + ' · read only'));
+      $('#chat').append(reads);
+    }
   }
   $('#chat').scrollTop = $('#chat').scrollHeight;
   $('#suggestions').replaceChildren();
   const suggestions = atx
     ? ['Why did the API return ' + trace.status + '?', 'What is the approval status?', 'Check staging']
     : ['Explain the key binding', 'What should I do next?', 'Check checkout'];
+  suggestions.push(atx ? 'Compare staging and production' : 'Why is replay denied?');
   for (const q of suggestions) button($('#suggestions'), q, () => run('chat', { message: q }));
+  const checks = state.checks?.[flow] || [];
+  const prior = checks.at(-2);
+  $('#delta').textContent = prior ? 'Previous check: ' + prior.status + ' · ' + prior.reason : '';
+  $('#boundary').replaceChildren();
+  for (const item of trace.boundary || []) {
+    const box = node('div', '', 'probe');
+    box.append(node('span', item.target), node('b', item.status, item.status === 200 ? 'green' : 'red'));
+    $('#boundary').append(box);
+  }
+  const repaired = !atx && state.generation === 2 && !rotated;
+  const verified = atx
+    ? phase === 'approved' &&
+      checks.some((t) => t.environment === 'staging' && t.status === 200 && t.time >= grant.reviewed)
+    : repaired && ok;
+  const stages = atx
+    ? [
+        ['Diagnose', true],
+        ['Request', phase === 'pending' || phase === 'approved'],
+        ['Review', phase === 'approved'],
+        ['Verify staging', verified],
+      ]
+    : [
+        ['Baseline', true],
+        ['Rotate key', state.generation === 2],
+        ['Exchange token', repaired],
+        ['Verify binding', verified],
+      ];
+  $('#milestones').replaceChildren();
+  for (const [label, done] of stages)
+    $('#milestones').append(node('span', (done ? '✓ ' : '○ ') + label, done ? 'done' : ''));
+  $('#progress').textContent = stages.filter((x) => x[1]).length + ' of ' + stages.length + ' checks';
+  $('#next').textContent = atx
+    ? phase === 'pending'
+      ? 'Sam reviews the request. Jordan cannot self-approve.'
+      : phase === 'approved'
+        ? verified
+          ? 'Staging allowed. The same token still fails in production.'
+          : 'Run Check staging to verify the current grant.'
+        : 'Request staging access as Jordan. Production stays out of scope.'
+    : rotated
+      ? 'Exchange the token to bind it to the new key.'
+      : repaired
+        ? 'Checkout recovered. The same proof still fails on replay.'
+        : 'Rotate the checkout key to reproduce a stale token.';
   $('#result').textContent = trace.status + (ok ? ' ALLOW' : ' DENY');
   $('#result').className = ok ? 'green' : 'red';
   $('#reason').textContent = trace.reason + ' · ' + utc(trace.time) + ' UTC';
@@ -209,6 +260,26 @@ $('#reset').onclick = () => {
 $('form').onsubmit = (e) => {
   e.preventDefault();
   run('chat', { message: input.value });
+};
+$('#export').onclick = () => {
+  if (!state) return;
+  const receipt = {
+    scenario: flow,
+    revision: state.revision,
+    exported: new Date().toISOString(),
+    synthetic: true,
+    lastCheck: state.traces[flow],
+    checks: state.checks?.[flow],
+    phase: flow === 'atx' ? state.phase : undefined,
+    audit: state.audit.filter((e) => e.flow === flow || e.action === 'start'),
+  };
+  const link = node('a', '');
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' }),
+  );
+  link.download = 'access-trace-' + flow + '-' + state.revision + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 await run('state');
 setInterval(async () => {

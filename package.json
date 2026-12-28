@@ -3,15 +3,29 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "wrangler dev --env offline --local",
     "dev:ai": "wrangler dev --env=\"\"",
     "test": "node --test test/*.test.js",
     "smoke": "node test/smoke.js",
     "deploy": "wrangler deploy --env=\"\"",
-    "check": "wrangler deploy --dry-run --env=\"\""
+    "check": "wrangler deploy --dry-run --env=\"\"",
+    "dev:fixture": "wrangler dev --env fixture --local --port 8791 --persist-to .wrangler/fixture --inspector-port 9240",
+    "smoke:pi": "REQUIRE_PI=1 node test/smoke.js http://localhost:8791"
   },
-  "dependencies": { "jose": "^6.1.0" },
-  "devDependencies": { "wrangler": "4.177.0" }
+  "dependencies": {
+    "@earendil-works/chord": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-durable": "1.11.0",
+    "@earendil-works/pi-schema": "1.11.0",
+    "@earendil-works/pi-telemetry": "1.11.0",
+    "agents": "0.38.1",
+    "jose": "^6.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
 }
