@@ -1,36 +1,76 @@
-# Access Trace | Prompt history
+# Access Trace · Prompt history
 
-## Development requests
+This is an edited reconstruction of the development conversation. The exchanges condense related prompts and responses. The [runtime instructions](#runtime-instructions) below are copied directly from the application.
 
-The following entries condense the project requests in chronological order. Each entry pairs the technical objective with an observable result. Exact application prompts follow below.
+## Development conversation
 
-### 01 · Design the investigation
+### 1. Choose an IAM incident
 
-Map Cloudflare’s optional assignment to an IAM incident. Use chat to investigate a valid identity that cannot deploy and a workload whose proof no longer matches its token. Retain enough evidence to explain the next check after a refresh.
+**User:** What does Cloudflare want to see in the optional assignment? Can we use the token exchanges I work on and give the reviewer a failure they can reproduce?
 
-**Acceptance:** A reviewer can distinguish a missing permission (403) from a failed key binding (401) by inspecting the decision trace.
+**Model:** Start with a GitHub Actions workflow that authenticates successfully but gets a 403 on deploy. Let the reviewer ask why, inspect the verified claims, request temporary access and rerun the same check. A Worker handles the API and a SQLite-backed Durable Object keeps the request, conversation and audit trail together.
 
-### 02 · Implement ATX and XJWT
+**User:** Include XJWT too. I want to show what happens when the workload rotates its key and the access token still points to the old one.
 
-Build a runnable Worker with two token exchanges. Verify the synthetic GitHub Actions assertion before issuing an enterprise access token. Require independent review for temporary staging access. For workload identity, rotate the signing key while keeping the original token, then exchange it and retry checkout. Document local execution, verification and deployment.
+**Model:** That gives us two different diagnoses. In ATX, the API trusts the caller but denies the requested operation. In XJWT, the API rejects the caller’s proof of possession. We can show the exact check that fails in each trace.
 
-**Acceptance:** Staging recovers without granting production access. Checkout recovers without accepting a repeated proof. See [token verification](src/tokens.js) and [approval policy](src/policy.js).
+### 2. Exchange a workflow identity for scoped access
 
-### 03 · Integrate Pi and test the authorization boundary
+**User:** Build the ATX flow end to end. How do we show why a valid GitHub identity can’t deploy, and how do we prove the fix only works in staging?
 
-Evaluate the assignment requirements against the existing implementation. Add a read-only Pi investigation over the selected case. Show which evidence the model inspected and export the paired API results. Keep access changes behind explicit application controls.
+**Model:** Verify the synthetic GitHub assertion’s signature, issuer, audience, repository and branch. Exchange it for a short-lived token for `deploy-api`. The initial token has `deploy:read`. The staging endpoint requires `deploy:write`, so it returns 403.
 
-**Acceptance:** The model cannot approve a request, change a scope or exchange a credential. The UI distinguishes live Pi output, direct model fallback, the offline fixture and rules. See [Investigator](src/analyst.js) and [case coordination](src/worker.js).
+**User:** How do we show who requested the permission and who approved it? What happens if two tabs approve at the same time?
 
-### 04 · Validate inference and refine tool use
+**Model:** Jordan requests 15 minutes of staging access. Sam reviews the specific request ID. The server checks the reviewer, expiry and case revision again before it commits. Two approvals against the same revision produce one success, one conflict and one approval event. A fresh exchange after approval gives us the decisive comparison: the same token returns 200 for staging and 403 for production.
 
-Exercise the harness against Workers AI with synthetic ATX and XJWT incidents. Diagnose incomplete answers and exposed function-call syntax. Supply both boundary decisions on the first inspection. Require a concise explanation tied to the observed failure.
+[Grant policy](src/policy.js) · [Exchange and API checks](src/tokens.js) · [Concurrent approval test](test/smoke.js)
 
-**Acceptance:** A Pi answer requires a recorded `inspect_decision` call. Filter serialized tool requests before rendering. Check the output against the policy result in [the smoke suite](test/smoke.js).
+### 3. Reproduce a workload key mismatch
 
-### 05 · Document the implementation
+**User:** For XJWT, keep the original access token when I rotate the workload key. I want the reviewer to see why checkout breaks before we fix it.
 
-Maintain a technical prompt history separate from the [runbook](README.md). Identify runtime instructions, evidence inputs, tool permissions and test expectations. Exclude account identifiers and authentication material.
+**Model:** Start with a synthetic SPIFFE identity and a token bound to key v1. After rotation, checkout signs a fresh DPoP proof with v2. The proof signature verifies, but its public-key thumbprint differs from the token’s `cnf.jkt`. The orders API returns 401.
+
+**User:** After the exchange, how do we prove we fixed the binding without weakening replay protection?
+
+**Model:** Issue a replacement token bound to v2. Submit the fresh proof, then submit the identical proof again. The first checkout returns 200. The repeated proof ID triggers a 401. The evidence panel shows both results alongside the verified claims.
+
+[Proof verification](src/tokens.js) · [Rotation and replay tests](test/policy.test.js)
+
+### 4. Keep chat consistent with the case
+
+**User:** If Sam approves the request and I ask “Has it been approved?”, I need the answer to reflect the approval even if the last staging check was a 403.
+
+**Model:** Read the current review phase and the last API result separately. For an approved request with an older denial, explain that Sam approved staging and that the last check predates approval. Let the user run `Check staging` to get a fresh result. Recheck the case revision after inference so a concurrent review cannot leave a stale explanation in the conversation.
+
+**User:** Can someone type “approve my request” and get the agent to do it?
+
+**Model:** Chat can rerun a small set of API checks. The model’s tools can only inspect evidence. Approvals, key rotation and token exchange go through explicit controls and server-side policy checks. Jordan and Sam are selectable demo personas sharing one browser session.
+
+[Case coordinator](src/worker.js) · [Chat commands](src/chat.js)
+
+### 5. Add Pi and inspect live tool calls
+
+**User:** Is PiHarness required? What would it add to this investigation?
+
+**Model:** Cloudflare asks for an LLM, coordination, user input and state. Pi is optional. Give it a bounded case snapshot and four read-only tools. Record which tools ran so the reviewer can see whether the model inspected the decision before answering.
+
+**User:** How do I verify it’s using live Workers AI instead of a scripted response?
+
+**Model:** Run the AI-enabled server and require a response labeled `Pi · Workers AI` with an `inspect_decision` call. The offline fixture exercises the tool loop with scripted output. The live test fails on that fixture, direct inference fallback or a rules-only answer.
+
+**User:** What did the live investigation tell us about the prompt?
+
+**Model:** The first ATX answer exposed a tool request and missed the production boundary. I changed the first inspection to return both environment decisions and added an output filter for serialized tool requests. On retest, the model identified the missing write permission. In XJWT, it identified the stale token binding and recommended exchanging the token after rotation.
+
+[Pi investigator](src/analyst.js) · [Live-mode assertions](test/smoke.js)
+
+### 6. Package the reviewer workflow
+
+**User:** Keep the repository public and the app local. How can a reviewer reproduce both incidents and verify the live model path?
+
+**Model:** Put setup, account requirements and the walkthrough in the [README](README.md). Keep coding prompts, runtime instructions and evaluation cases here. Provide separate commands for offline policy checks, the Pi fixture and live Workers AI. A deployment dry run verifies the bundle and bindings without publishing a Worker.
 
 ## Runtime instructions
 
