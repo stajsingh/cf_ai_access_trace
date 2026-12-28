@@ -5,7 +5,7 @@ import { obj } from '@earendil-works/pi-schema';
 import { PiHarness } from 'agents/harness/pi';
 import { Lifecycle } from 'agents/lifecycle';
 import { createAI } from 'agents/models/pi-ai';
-import { system } from './chat.js';
+import { system, plainAnswer } from './chat.js';
 
 const model = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
@@ -36,14 +36,22 @@ export class Investigator extends DurableObject {
           tag: false,
           render: () =>
             system +
-            ' Read inspect_decision first. Call verify_boundary for production, staging, negative controls or proof replay. Call inspect_review for access status or compare_checks for changes. Use only these tools. Cite the observed HTTP status and propose the least privileged next step.',
+            ' Always call inspect_decision once immediately. It includes both boundary results. Answer from this evidence in plain English. Only call inspect_review for review questions or compare_checks for prior results. Do not print JSON, function names, tool requests or code. Include the observed HTTP status, the exact failing requirement and the next step.',
         },
       ],
       tools: [
         tool(
           'inspect_decision',
           'Read the last API response, verified claims and enforcement steps.',
-          (s) => s.lastCheck,
+          (s) => ({
+            ...s.lastCheck,
+            currentPhase: s.phase,
+            selectedFlow: s.flow,
+            policy:
+              s.flow === 'atx'
+                ? 'The workflow has a verified identity. deploy:write is required. Only staging is eligible. Production is always outside scope.'
+                : 'Checkout requires a proof signed with the token-bound key. A second use of a proof is always denied.',
+          }),
         ),
         tool('inspect_review', 'Read current review, environment, reviewer and expiry.', (s) => ({
           phase: s.phase,
@@ -86,8 +94,9 @@ export class Investigator extends DurableObject {
       const tools = ['inspect_decision', 'inspect_review', 'compare_checks', 'verify_boundary'].filter(
         (name) => this.ctx.storage.kv.get('used:' + name),
       );
-      if (!tools.includes('inspect_decision') || !text?.trim()) return null;
-      return { text: text.trim().slice(0, 900), tools };
+      const answer = plainAnswer(text);
+      if (!tools.includes('inspect_decision') || !answer) return null;
+      return { text: answer, tools };
     } finally {
       await this.pi.dispose();
       await this.ctx.storage.deleteAll();

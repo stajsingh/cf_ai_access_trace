@@ -24,6 +24,13 @@ export function summary(flow, trace, phase) {
   );
 }
 
+// Some models emit a serialized tool request in the final answer.
+export function plainAnswer(text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  if (/[{}]|<\|.*?\|>|<tool_call>|<function=|^```/i.test(text.trim())) return null;
+  return text.trim().slice(0, 900);
+}
+
 export async function explain(ai, question, evidence) {
   if (!ai) return null;
   try {
@@ -35,7 +42,7 @@ export async function explain(ai, question, evidence) {
       max_tokens: 150,
       temperature: 0.1,
     });
-    return result.response?.trim().slice(0, 900) || null;
+    return plainAnswer(result.response);
   } catch {
     return null;
   }
